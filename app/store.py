@@ -29,13 +29,26 @@ class Store:
                     message TEXT NOT NULL, answer TEXT NOT NULL,
                     metadata TEXT NOT NULL, created_at TEXT NOT NULL);
             """)
-            seed = json.loads(Path(__file__).with_name("seed.json").read_text(encoding="utf-8"))
-            for table, key in [("products", "sku"), ("orders", "order_id"), ("documents", "id")]:
-                for item in seed[table]:
-                    db.execute(
-                        f"INSERT OR IGNORE INTO {table} VALUES (?, ?)",
-                        (item[key], json.dumps(item, ensure_ascii=False)),
-                    )
+            self._seed(db, include_documents=True)
+
+    @staticmethod
+    def _seed(db, *, include_documents: bool = False):
+        seed = json.loads(Path(__file__).with_name("seed.json").read_text(encoding="utf-8"))
+        collections = [("products", "sku"), ("orders", "order_id")]
+        if include_documents:
+            collections.append(("documents", "id"))
+        for table, key in collections:
+            db.executemany(
+                f"INSERT OR IGNORE INTO {table} VALUES (?, ?)",
+                [(item[key], json.dumps(item, ensure_ascii=False)) for item in seed[table]],
+            )
+
+    def reset_demo(self):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for table in ("products", "orders", "proposals", "chat_history", "memory"):
+                db.execute(f"DELETE FROM {table}")
+            self._seed(db)
 
     @contextmanager
     def connect(self):

@@ -7,9 +7,9 @@
     <meta name="theme-color" content="#f1efe7" />
     <title>BORDER · 跨境作业台</title>
     <link rel="stylesheet" href="/static/vendor/leaflet.css" />
-    <link rel="stylesheet" href="/static/style.css?v=20261126-3" />
+    <link rel="stylesheet" href="/static/style.css?v=20261207-4" />
     <script src="/static/vendor/leaflet.js" defer></script>
-    <script src="/static/app.js?v=20261126-3" defer></script>
+    <script src="/static/app.js?v=20261207-4" defer></script>
     <script src="/static/modules.js?v=20261126-3" defer></script>
     <script src="/static/map.js?v=20261126-3" defer></script>
   </head>
@@ -21,11 +21,26 @@
       >
       <div class="utility-account">
         <span class="utility-edition">DEMO · 全球工作台</span>
+        <button id="reset-demo" type="button" hidden>重置演示数据</button>
         <form id="logout-form" action="/logout" method="post" hidden>
           <button type="submit">退出登录 ↗</button>
         </form>
       </div>
     </div>
+    <p id="reset-notice" class="reset-notice" role="status" hidden></p>
+    <dialog id="reset-dialog" class="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
+      <form id="reset-form">
+        <h2 id="reset-title">重置演示数据？</h2>
+        <p id="reset-description">
+          商品库存和订单会恢复到初始状态。本服务所有会话的确认单、对话和协作记录都会被清空，无法恢复。
+        </p>
+        <p id="reset-error" class="reset-error" role="alert" hidden></p>
+        <div class="reset-actions">
+          <button id="cancel-reset" type="button" autofocus>取消</button>
+          <button id="confirm-reset" type="submit">确认重置</button>
+        </div>
+      </form>
+    </dialog>
     <header class="masthead">
       <a class="brand" href="/" aria-label="BORDER 首页"
         ><svg viewBox="0 0 40 40" aria-hidden="true">

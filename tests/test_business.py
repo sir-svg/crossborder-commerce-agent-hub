@@ -26,7 +26,9 @@ def test_dashboard_and_static_assets(client):
     assert len(data["products"]) == 6
     assert len(data["orders"]) == 4
     assert client.get("/api/health").json()["model"] == "rule-demo"
-    assert client.get("/api/health").json()["release"] == "interactive-map-v3"
+    assert client.get("/api/health").json()["release"] == "demo-reset-v4"
+    assert client.get("/api/health").json()["demo_reset"] is False
+    assert client.post("/api/demo/reset").status_code == 404
     page = client.get("/").text
     assert "BORDER" in page
     assert page.index('data-tab="assistant"') < page.index('data-tab="overview"')

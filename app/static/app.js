@@ -660,6 +660,55 @@ $("#refresh").addEventListener("click", refresh);
 $("#logout-form").addEventListener("submit", () => {
   sessionStorage.removeItem("border-session");
 });
+const resetDialog = $("#reset-dialog");
+const resetError = $("#reset-error");
+const resetNotice = $("#reset-notice");
+const cancelReset = $("#cancel-reset");
+const confirmReset = $("#confirm-reset");
+
+function showResetNotice(message) {
+  resetNotice.hidden = false;
+  resetNotice.textContent = message;
+}
+
+if (sessionStorage.getItem("border-demo-reset")) {
+  sessionStorage.removeItem("border-demo-reset");
+  showResetNotice("演示数据已重置，库存和订单已恢复到初始状态。");
+}
+
+$("#reset-demo").addEventListener("click", () => {
+  if (busy) {
+    showResetNotice("请等当前任务结束后再重置。");
+    return;
+  }
+  resetNotice.hidden = true;
+  resetError.hidden = true;
+  resetDialog.showModal();
+});
+cancelReset.addEventListener("click", () => resetDialog.close());
+resetDialog.addEventListener("cancel", (event) => {
+  if (confirmReset.disabled) event.preventDefault();
+});
+$("#reset-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (busy) return;
+  resetError.hidden = true;
+  busy = cancelReset.disabled = confirmReset.disabled = true;
+  confirmReset.textContent = "正在重置…";
+  try {
+    await api("/api/demo/reset", { method: "POST" });
+    sessionStorage.removeItem("border-session");
+    sessionStorage.setItem("border-demo-reset", "1");
+    window.location.reload();
+  } catch (error) {
+    resetError.hidden = false;
+    resetError.textContent = error.message;
+    busy = cancelReset.disabled = confirmReset.disabled = false;
+    confirmReset.textContent = "确认重置";
+    confirmReset.focus();
+  }
+});
+
 (async () => {
   try {
     const health = await (await api("/api/health")).json();
@@ -677,6 +726,7 @@ $("#logout-form").addEventListener("submit", () => {
     const user = await (await api("/api/auth/me")).json();
     $("#logout-form").hidden = !user.login_required;
     await Promise.all([refresh(), loadProposals(), loadHistory()]);
+    $("#reset-demo").hidden = !health.demo_reset;
   } catch (error) {
     $("#connection").textContent = "连接失败";
     showStatus(error.message, true);

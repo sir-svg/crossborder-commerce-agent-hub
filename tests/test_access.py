@@ -55,6 +55,7 @@ def test_protected_pages_redirect_to_login_without_browser_prompt(protected, pat
         ("GET", "/api/proposals/session-001"),
         ("POST", "/api/proposals/example/approve"),
         ("POST", "/api/chat/stream"),
+        ("POST", "/api/demo/reset"),
         ("POST", "/api/modules/product"),
         ("POST", "/api/modules/order"),
         ("POST", "/api/modules/support"),
@@ -129,6 +130,46 @@ def test_authenticated_stream_and_approval_still_work(protected):
         f"/api/proposals/{proposal['id']}/approve", json={"session_id": "protected-session"}
     )
     assert confirmed.json()["result"]["stock"] == 68
+
+
+def test_demo_reset_restores_seed_and_clears_all_work_sessions(protected):
+    login(protected)
+    assert protected.get("/api/health").json()["demo_reset"] is True
+    initial = protected.get("/api/dashboard").json()
+    requests = [
+        ("product", {"sku": "SKU-1001", "action": "restock", "quantity": 50}),
+        ("order", {"order_id": "CB-2026002", "action": "shipment"}),
+    ]
+    approvals = {}
+    for module, data in requests:
+        session = f"reset-{module}"
+        body = {"session_id": session, **data}
+        response = protected.post(f"/api/modules/{module}", json=body)
+        assert response.status_code == 200
+        proposal_id = response.json()["proposals"][0]["id"]
+        approvals[session] = f"/api/proposals/{proposal_id}/approve"
+        assert protected.post(approvals[session], json={"session_id": session}).status_code == 200
+        assert protected.get(f"/api/history/{session}").json()
+    store = protected.app.state.store
+    store.save_memory("reset-product", {"sku": "SKU-1001"})
+    assert protected.get("/api/dashboard").json() != initial
+
+    response = protected.post("/api/demo/reset")
+    assert response.json() == {"status": "reset"}
+    assert protected.get("/api/dashboard").json() == initial
+    assert store.load_memory("reset-product") == {}
+    for session, approve_url in approvals.items():
+        assert protected.get(f"/api/history/{session}").json() == []
+        assert protected.get(f"/api/proposals/{session}").json() == []
+        assert protected.post(approve_url, json={"session_id": session}).status_code == 404
+
+
+def test_demo_reset_rejects_cross_origin_and_running_work(protected):
+    login(protected)
+    response = protected.post("/api/demo/reset", headers={"Origin": "https://other.example"})
+    assert response.status_code == 403
+    protected.app.state.active_sessions.add("another-session")
+    assert protected.post("/api/demo/reset").status_code == 409
 
 
 def test_logout_revokes_cookie_even_if_old_value_is_replayed(protected):

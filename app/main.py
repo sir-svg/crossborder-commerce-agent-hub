@@ -106,6 +106,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             knowledge.close()
 
     auth = DemoAuth(settings.demo_username, password)
+    reset_enabled = (
+        settings.demo_temporary_data
+        and auth.enabled
+        and settings.memory_backend == "sqlite"
+        and not any((settings.supplier_url, settings.logistics_url, settings.mcp_url))
+    )
     app = FastAPI(title="跨境电商混合智能中台", version="0.1.0", lifespan=lifespan)
     app.state.auth = auth
     app.add_middleware(DemoAccess, auth=auth)
@@ -179,10 +185,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health():
         return {
             "status": "ok",
-            "release": "interactive-map-v3",
+            "release": "demo-reset-v4",
             "business_modules": ["product", "order", "support", "marketing"],
             "business_data": "synthetic-demo",
             "temporary_data": settings.demo_temporary_data,
+            "demo_reset": reset_enabled,
             "model": "configured" if app.state.workflow.model.enabled else "rule-demo",
             "model_name": app.state.workflow.model.name
             if app.state.workflow.model.enabled
@@ -202,6 +209,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "orders": app.state.store.all("orders"),
         }
 
+    @app.post("/api/demo/reset", include_in_schema=False)
+    async def reset_demo():
+        if not reset_enabled:
+            raise HTTPException(404, "当前环境未开放演示数据重置")
+        if app.state.active_sessions:
+            raise HTTPException(409, "还有任务正在处理，请等任务结束后再重置")
+        # Do not yield between checking active work and committing the reset.
+        app.state.store.reset_demo()
+        return {"status": "reset"}
+
     @app.get("/api/model/status")
     async def model_status():
         return app.state.workflow.model.status()
@@ -218,12 +235,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def approve(proposal_id: str, body: ApprovalRequest):
         if body.session_id in app.state.active_sessions:
             raise HTTPException(409, "请等待当前任务完成后确认")
+        app.state.active_sessions.add(body.session_id)
         try:
             return await asyncio.to_thread(app.state.store.approve, body.session_id, proposal_id)
         except KeyError as exc:
             raise HTTPException(404, "确认单不存在") from exc
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
+        finally:
+            app.state.active_sessions.discard(body.session_id)
 
     @app.post("/api/chat/stream")
     async def chat(body: ChatRequest):
